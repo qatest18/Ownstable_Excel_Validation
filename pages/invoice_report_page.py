@@ -232,6 +232,9 @@ class InvoiceReportPage:
 
         if platform_mode:
             self._click_mode(platform_mode)
+            if use_filters_panel:
+                self.close_filters_panel()
+                self.open_filters_panel()
 
         if invoice_type:
             # Dropdown may sit behind a remount after mode click — reopen panel if needed
