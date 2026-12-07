@@ -14,6 +14,12 @@ Playwright + Python automation for OwnStable **Business Reports**:
 cd /Users/admin/Desktop/OwnStableAutomation
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install --only-binary=:all: lxml
+python -m pip install python-docx
+python -m pip install playwright pytest pytest-playwright openpyxl pandas python-dotenv pypdf greenlet
+python -m playwright install chromium
+python -c "import playwright, pytest, openpyxl, pandas, docx, pypdf, lxml; print('ALL PACKAGES INSTALLED SUCCESSFULLY')"
 python -m pip install -r requirements.txt
 cp .env.example .env   # add credentials
 ```
