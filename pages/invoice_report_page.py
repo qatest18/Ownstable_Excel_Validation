@@ -18,6 +18,9 @@ from utils.locators import (
 class InvoiceReportPage:
     """Navigate Business Reports, apply filters, read UI table, export Excel."""
 
+    LOCATION_STATE_CODES = frozenset(
+        {"ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA"}
+    )
     BUSINESS_REPORTS = (
         f"(//span[{xpath_contains_text('text()', 'Business Reports')}])[1]"
     )
@@ -360,6 +363,7 @@ class InvoiceReportPage:
         body_rows = table.locator("tbody tr")
         count = body_rows.count()
         current_location = ""
+        current_state = ""
 
         for i in range(count):
             raw_cells = [c.strip() for c in body_rows.nth(i).locator("td").all_inner_texts()]
@@ -400,6 +404,7 @@ class InvoiceReportPage:
                         (c.split("\n")[0].strip() if c else "") for c in cells[1:]
                     ]
                     row_map = {
+                        "state": current_state,
                         "location name": current_location,
                         "fee group": group_code.strip(),
                         "fee code": code,
@@ -417,6 +422,8 @@ class InvoiceReportPage:
                 # Non-fee row: treat as location (or state) label
                 label = first_line
                 # State rows are short (NSW/VIC/QLD...) — still update context for children
+                if label.upper() in self.LOCATION_STATE_CODES:
+                    current_state = label.upper()
                 if label and " · " not in label:
                     # Prefer non-state labels as location name when length suggests site name
                     if len(label) > 3:
@@ -448,6 +455,7 @@ class InvoiceReportPage:
         if hierarchy == "location":
             # Rows are reshaped to fee-detail dicts; expose those keys as headers
             detail_headers = [
+                "State",
                 "Location Name",
                 "Fee Group",
                 "Fee Code",

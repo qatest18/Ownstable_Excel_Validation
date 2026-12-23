@@ -483,6 +483,18 @@ def compare_ui_to_excel(
                     break
         # Fee / location detail rows can repeat codes across providers/locations
         if key_field in ("procedure/fee code", "fee code"):
+            location_identity_fields = (
+                "state",
+                "location name",
+                "fee group",
+                "fee code",
+                "fee name",
+            )
+            if all(field in row for field in location_identity_fields):
+                return " | ".join(
+                    _normalize_text(row.get(field, "")).casefold()
+                    for field in location_identity_fields
+                )
             provider = _normalize_text(
                 row.get("service provider", "") or row.get("provider", "")
             )
@@ -516,25 +528,27 @@ def compare_ui_to_excel(
         result.ui_row_count = len(ui_rows)
         result.excel_row_count = len(excel_rows)
 
-    ui_by_key: dict[str, dict[str, str]] = {}
+    ui_by_key: dict[str, list[dict[str, str]]] = {}
     for row in ui_rows:
         k = row_key(row)
         if k:
-            ui_by_key[k] = row
+            ui_by_key.setdefault(k, []).append(row)
 
-    excel_by_key: dict[str, dict[str, str]] = {}
+    excel_by_key: dict[str, list[dict[str, str]]] = {}
     for row in excel_rows:
         k = row_key(row)
         if k:
-            excel_by_key[k] = row
+            excel_by_key.setdefault(k, []).append(row)
 
-    for key, ui_row in ui_by_key.items():
-        excel_row = excel_by_key.get(key)
-        if not excel_row:
-            result.missing_in_excel.append(key)
-            result.passed = False
-            continue
+    if key_column and key_column.lower() == "procedure/fee code":
+        # This report intentionally rolls multiple Excel detail rows into one UI row.
+        ui_by_key = {key: rows[-1:] for key, rows in ui_by_key.items()}
+        excel_by_key = {key: rows[-1:] for key, rows in excel_by_key.items()}
 
+    def row_mismatches(
+        ui_row: dict[str, str], excel_row: dict[str, str]
+    ) -> list[tuple[str, str, str, str]]:
+        mismatches: list[tuple[str, str, str, str]] = []
         for field in compare_fields:
             ui_val = ui_row.get(field, "")
             excel_val = excel_row.get(field, "")
@@ -562,17 +576,39 @@ def compare_ui_to_excel(
                 continue
             comparison = _compare_values(field, ui_val, excel_val)
             if not comparison.equal:
+                mismatches.append(
+                    (
+                        field,
+                        _display_value(ui_val),
+                        _display_value(excel_val),
+                        comparison.reason,
+                    )
+                )
+        return mismatches
+
+    for key, ui_bucket in ui_by_key.items():
+        excel_bucket = excel_by_key.get(key, [])
+        for ui_row in ui_bucket:
+            if not excel_bucket:
+                result.missing_in_excel.append(key)
+                result.passed = False
+                continue
+            candidates = [
+                (index, row_mismatches(ui_row, excel_row))
+                for index, excel_row in enumerate(excel_bucket)
+            ]
+            best_index, best_mismatches = min(
+                candidates, key=lambda candidate: len(candidate[1])
+            )
+            excel_bucket.pop(best_index)
+            for field, ui_val, excel_val, reason in best_mismatches:
                 result.add_mismatch(
-                    key,
-                    field,
-                    _display_value(ui_val),
-                    _display_value(excel_val),
-                    reason=comparison.reason,
+                    key, field, ui_val, excel_val, reason=reason
                 )
 
-    for key in excel_by_key:
-        if key not in ui_by_key:
-            result.missing_in_ui.append(key)
+    for key, excel_bucket in excel_by_key.items():
+        result.missing_in_ui.extend([key] * len(excel_bucket))
+        if excel_bucket:
             result.passed = False
 
     if result.passed:
